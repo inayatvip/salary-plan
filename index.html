@@ -153,8 +153,9 @@ function open(i,n){edit=i?{i,n}:null;arm=false;f.reset();
  if(!i&&sv)E.name.value='Left over money';
  E.date.value=ym(d)+'-'+String(d.getDate()).padStart(2,'0');
  if(i){E.type.value=i.type;E.name.value=i.name;E.amount.value=amt(i,n);E.rep.value=i.rep?1:0;if(i.emi)E.emi.value=i.emi-(n-num(i.start))}
- emiShow();$('dlg').showModal()}
-E.type.onchange=emiShow;
+ emiShow();repDef();$('dlg').showModal()}
+const repDef=()=>{if(!edit)E.rep.value=['Salary','Loan EMI'].includes(E.type.value)?'1':'0'};
+E.type.onchange=()=>{emiShow();repDef()};
 f.onsubmit=e=>{e.preventDefault();const o=edit&&edit.i,m=E.date.value.slice(0,7),n=num(m);
  const i=o?{...o,amounts:{...o.amounts},paid:{...o.paid}}:{id:'i'+Date.now().toString(36),start:m,amounts:{},paid:{}};
  if(o){const shift=n-edit.n;i.start=str(num(o.start)+shift);if(+E.amount.value!==amt(o,edit.n)){for(let k=num(o.start);k<edit.n;k++)i.amounts[str(k)]??=o.amount;i.amount=+E.amount.value;i.amounts[m]=+E.amount.value}}
@@ -183,10 +184,11 @@ function toItem([rec,name,cat,value,date,status,,month]){
  else return null;
  if(!/^\d{4}-\d\d-\d\d$/.test(d))return null;
  const m=d.slice(0,7);
- return {id:'csv-'+encodeURIComponent(type+'-'+name).replace(/[^a-zA-Z0-9-]/g,'_'),type,name,amount:v,day:+d.slice(8),start:m,rep:true,emi:0,amounts:{[m]:v},paid:{[m]:status==='Paid'}}}
+ return {id:'csv-'+encodeURIComponent(type+'-'+name).replace(/[^a-zA-Z0-9-]/g,'_'),type,name,amount:v,day:+d.slice(8),start:m,rep:type==='Salary'||type==='Loan EMI',emi:0,amounts:{[m]:v},paid:{[m]:status==='Paid'}}}
 $('csv').onchange=async e=>{const file=e.target.files[0];if(!file)return;
  const list=parseCSV(await file.text()).map(toItem).filter(Boolean);
- for(const i of list){const o=items.find(x=>x.id===i.id),m=i.start;
+ for(const i of list){const m=i.start,o=items.find(x=>x.id===i.id&&(x.rep||x.start===m));
+  if(!o&&!i.rep)i.id+='-'+m;
   await save(o?{...o,amounts:{...o.amounts,[m]:i.amount},paid:{...o.paid,[m]:i.paid[m]}}:i)}
  if(list.length){view=num(list[0].start)+off(list[0]);tab='bills';render()}
  $('note').textContent=list.length?`Imported ${list.length} entries.`:'No bills found in that file.';e.target.value=''};
