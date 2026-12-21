@@ -72,6 +72,7 @@ button:active{scale:.96}
 <div id="list">Loading your bills…</div>
 <p class="m" id="note">To install: open in Safari, tap Share, then Add to Home Screen.</p>
 <label>Import CSV backup<input type="file" id="csv" accept=".csv,text/csv"></label>
+<button id="wipe" class="late">Delete all entries</button>
 </main>
 <button class="add" id="add" hidden>+ Add</button>
 <dialog id="dlg"><form id="f">
@@ -192,6 +193,13 @@ $('csv').onchange=async e=>{const file=e.target.files[0];if(!file)return;
   await save(o?{...o,amounts:{...o.amounts,[m]:i.amount},paid:{...o.paid,[m]:i.paid[m]}}:i)}
  if(list.length){view=num(list[0].start)+off(list[0]);tab='bills';render()}
  $('note').textContent=list.length?`Imported ${list.length} entries.`:'No bills found in that file.';e.target.value=''};
+let wipeT;
+$('wipe').onclick=async()=>{const w=$('wipe');
+ if(!items.length){$('note').textContent='There are no entries to delete.';return}
+ if(!wipeT){w.textContent=`Tap again to delete all ${items.length} entries`;wipeT=setTimeout(()=>{wipeT=0;w.textContent='Delete all entries'},4000);return}
+ clearTimeout(wipeT);wipeT=0;w.textContent='Delete all entries';
+ for(const i of [...items])await remove(i.id);
+ $('note').textContent='All entries deleted.'};
 const ready=()=>{$('add').hidden=false;render()};
 const local=()=>{try{items=JSON.parse(localStorage.getItem('plan'))||[]}catch(e){}$('note').textContent+=' Data is saved on this device only.';ready()};
 (async()=>{let db,id;
