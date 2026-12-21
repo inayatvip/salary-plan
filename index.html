@@ -71,6 +71,7 @@ button:active{scale:.96}
 <div class="tabs" id="tabs"></div>
 <div id="list">Loading your bills…</div>
 <p class="m" id="note">To install: open in Safari, tap Share, then Add to Home Screen.</p>
+<label>Import CSV backup<input type="file" id="csv" accept=".csv,text/csv"></label>
 </main>
 <button class="add" id="add" hidden>+ Add</button>
 <dialog id="dlg"><form id="f">
@@ -173,6 +174,22 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],[data
  const i=items.find(x=>x.id===(t.dataset.pay||t.dataset.edit)),n=+t.dataset.n;
  if(t.dataset.edit)return open(i,n);
  const c={...i,paid:{...i.paid},amounts:{...i.amounts}},k=str(n);c.paid[k]=!c.paid[k];c.amounts[k]=amt(i,n);save(c)});
+function parseCSV(t){return t.replace(/^\uFEFF/,'').split(/\r?\n/).map(l=>[...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(,|$)/g)].map(m=>m[1].replace(/^"|"$/g,'').replace(/""/g,'"')))}
+function toItem([rec,name,cat,value,date,status,,month]){
+ const v=+String(value).replace(/,/g,'');if(!(v>=0))return null;
+ let type,d=date;
+ if(rec==='SETTINGS'&&name==='Monthly Salary'&&/^\d{4}-\d\d$/.test(month)){type='Salary';const[y,m]=month.split('-');d=month+'-'+new Date(+y,+m,0).getDate()}
+ else if(rec==='BILL')type=/credit/i.test(cat)?'Credit card':/loan|emi/i.test(cat)?'Loan EMI':'Other bill';
+ else return null;
+ if(!/^\d{4}-\d\d-\d\d$/.test(d))return null;
+ const m=d.slice(0,7);
+ return {id:'csv-'+encodeURIComponent(type+'-'+name).replace(/[^a-zA-Z0-9-]/g,'_'),type,name,amount:v,day:+d.slice(8),start:m,rep:true,emi:0,amounts:{[m]:v},paid:{[m]:status==='Paid'}}}
+$('csv').onchange=async e=>{const file=e.target.files[0];if(!file)return;
+ const list=parseCSV(await file.text()).map(toItem).filter(Boolean);
+ for(const i of list){const o=items.find(x=>x.id===i.id),m=i.start;
+  await save(o?{...o,amounts:{...o.amounts,[m]:i.amount},paid:{...o.paid,[m]:i.paid[m]}}:i)}
+ if(list.length){view=num(list[0].start)+off(list[0]);tab='bills';render()}
+ $('note').textContent=list.length?`Imported ${list.length} entries.`:'No bills found in that file.';e.target.value=''};
 const ready=()=>{$('add').hidden=false;render()};
 const local=()=>{try{items=JSON.parse(localStorage.getItem('plan'))||[]}catch(e){}$('note').textContent+=' Data is saved on this device only.';ready()};
 (async()=>{let db,id;
