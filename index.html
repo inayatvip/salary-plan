@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Salary Plan</title>
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-title" content="Salary Plan">
+<meta name="claude:search" content="A monthly bill tracker for iPhone. Add credit card bills, loan EMIs and other bills, plus expected salary and money owed to you, then see what is left. Light and dark mode.">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>if(window.tailwind)tailwind.config={corePlugins:{preflight:false}}</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.453.0/dist/umd/lucide.min.js"></script>
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:light;--bg:#edf0f7;--card:#fff;--ink:#14213d;--mute:#5d6780;--line:#dfe3ee;--acc:#3446c4;--on:#fff;--good:#0b7a56;--bad:#bd2f45}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0c1220;--card:#172036;--ink:#eef1fb;--mute:#9ca7c4;--line:#29344f;--acc:#8d9bff;--on:#0c1220;--good:#4fd3a4;--bad:#ff8294}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0c1220;--card:#172036;--ink:#eef1fb;--mute:#9ca7c4;--line:#29344f;--acc:#8d9bff;--on:#0c1220;--good:#4fd3a4;--bad:#ff8294}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Figtree,-apple-system,sans-serif}
+main{max-width:480px;margin:auto;padding:14px 16px 96px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:40px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:20px;margin:0}
+.sum{background:var(--card);border-radius:24px;padding:20px;margin:10px 0}
+.big{font-size:42px;font-weight:800;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.bar{display:flex;height:14px;border-radius:9px;overflow:hidden;background:var(--line);margin:12px 0}
+.bar i{display:block}
+small,.m{color:var(--mute);font-size:13px}
+.tabs{display:flex;background:var(--line);border-radius:14px;padding:4px;margin:14px 0}
+.tabs button{flex:1;border-radius:11px}
+.tabs .on{background:var(--card);font-weight:600}
+.it{background:var(--card);border-radius:16px;padding:12px;margin-bottom:8px;display:flex;gap:10px;align-items:center}
+.it .t{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+.chk{width:40px;height:40px;flex:none;border-radius:50%;border:2px solid var(--line);font-weight:800}
+.done .chk{background:var(--good);border-color:var(--good);color:var(--on)}
+.done .t{opacity:.55}
+.late{color:var(--bad);font-weight:600}
+b{font-variant-numeric:tabular-nums}
+.add{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--acc);color:var(--on);font-weight:800;border-radius:30px;padding:14px 34px}
+dialog{border:0;border-radius:22px;background:var(--card);color:var(--ink);width:min(440px,94vw);padding:18px}
+dialog::backdrop{background:#0008}
+label{display:block;font-size:13px;color:var(--mute);margin-bottom:10px}
+input,select{display:block;width:100%;margin-top:4px;padding:11px;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px}
+.go{background:var(--acc);color:var(--on);border-radius:12px;padding:0 22px;font-weight:600}
+[hidden]{display:none!important}
+body{min-height:100vh;background:radial-gradient(circle at 0 0,#7c6cff55,transparent 45%),radial-gradient(circle at 100% 35%,#19c3a855,transparent 45%),radial-gradient(circle at 20% 90%,#ff6f9140,transparent 45%),var(--bg);background-attachment:fixed}
+main{padding-bottom:170px}
+.sum,.it,.glass,.tabs{background:color-mix(in srgb,var(--card) 62%,transparent);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
+.tabs{position:fixed;left:12px;right:12px;max-width:456px;margin:auto;bottom:calc(10px + env(safe-area-inset-bottom,0px));border-radius:26px;z-index:5}
+.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;border-radius:21px;padding:6px;transition:.25s}
+.tabs .on{color:var(--acc)}
+.add{bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:5}
+button:active{scale:.96}
+.fade{animation:fade .25s ease}
+@keyframes fade{from{opacity:0;translate:0 8px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div class="row"><h1>Salary Plan</h1><button id="theme" aria-label="Switch light or dark">◐</button></div>
+<div class="row"><button id="prev" aria-label="Previous month">‹</button><strong id="month"></strong><button id="next" aria-label="Next month">›</button></div>
+<section class="sum" id="sum"></section>
+<section class="glass rounded-3xl p-4 mb-3" id="chartBox" hidden>
+<div class="flex items-center justify-between"><strong>Where the money goes</strong><button id="kind" class="text-sm font-semibold">Show bars</button></div>
+<div class="relative h-56"><canvas id="chart" aria-label="Bills by type" role="img"></canvas></div>
+</section>
+<div class="tabs" id="tabs"></div>
+<div id="list">Loading your bills…</div>
+<p class="m" id="note">To install: open in Safari, tap Share, then Add to Home Screen.</p>
+</main>
+<button class="add" id="add" hidden>+ Add</button>
+<dialog id="dlg"><form id="f">
+<label>Type<select name="type"></select></label>
+<label>Name<input name="name" required placeholder="e.g. HDFC card"></label>
+<label>Amount (₹)<input name="amount" type="number" inputmode="decimal" min="0" step="any" required></label>
+<label>Date (due or expected)<input name="date" type="date" required></label>
+<label>Repeats<select name="rep"><option value="1">Every month</option><option value="0">Only once</option></select></label>
+<label id="emiL">EMIs left, counting this one<input name="emi" type="number" inputmode="numeric" min="1"></label>
+<div class="row"><button type="button" id="del" class="late">Delete</button><span><button type="button" id="cancel">Cancel</button> <button class="go">Save</button></span></div>
+</form></dialog>
+<script>
+const $=id=>document.getElementById(id),f=$('f'),E=f.elements;
+const BILLS=['Credit card','Loan EMI','Rent','Electricity','Phone / Internet','Insurance','Subscription','School fees','Other bill'],INC=['Salary','From borrower','From family','From friend','Old money due'];
+const ym=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+const num=m=>{const[y,n]=m.split('-');return y*12+ +n-1};
+const str=n=>Math.floor(n/12)+'-'+String(n%12+1).padStart(2,'0');
+const rs=n=>(n<0?'−':'')+'₹'+Math.abs(n).toLocaleString('en-IN');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const now=new Date(),cur=num(ym(now));
+const act=cur+(now.getDate()>=25?1:0),off=i=>inc(i)&&i.day>=25?1:0,SAVE='Saved surplus';
+let view=act,tab='bills',items=[],edit=null,col=null,arm=false;
+const inc=i=>INC.includes(i.type);
+const has=(i,n)=>{const k=n-num(i.start);return k>=0&&(i.rep?!i.emi||k<i.emi:k===0)};
+const amt=(i,n)=>+((i.amounts||{})[str(n)]??i.amount)||0;
+const paid=(i,n)=>!!(i.paid||{})[str(n)];
+const due=(i,n)=>new Date(Math.floor(n/12),n%12,Math.min(i.day,new Date(Math.floor(n/12),n%12+1,0).getDate()));
+function occ(){const o=[];for(const i of items){
+ if(i.type===SAVE)continue;
+ const v=view-off(i);
+ if(view===act)for(let n=num(i.start);n<v;n++)if(has(i,n)&&!paid(i,n))o.push({i,n});
+ if(has(i,v))o.push({i,n:v})}
+ return o.sort((a,b)=>paid(a.i,a.n)-paid(b.i,b.n)||due(a.i,a.n)-due(b.i,b.n))}
+const ICON={'Credit card':'credit-card','Loan EMI':'landmark','Rent':'home','Electricity':'zap','Phone / Internet':'wifi','Insurance':'shield','Subscription':'repeat','School fees':'graduation-cap','Other bill':'receipt','Salary':'briefcase','From borrower':'hand-coins','From family':'users','From friend':'user','Old money due':'history','Saved surplus':'piggy-bank'};
+let kind='doughnut',chart,shown='';
+function draw(b){$('chartBox').hidden=!b.length||!window.Chart;if($('chartBox').hidden)return;
+ const g={};b.forEach(x=>g[x.i.type]=(g[x.i.type]||0)+amt(x.i,x.n));
+ const ink=getComputedStyle(document.documentElement).getPropertyValue('--ink').trim(),bar=kind==='bar',key=JSON.stringify([g,kind,ink]);
+ if(key===shown)return;shown=key;if(chart)chart.destroy();
+ chart=new Chart($('chart'),{type:kind,data:{labels:Object.keys(g),datasets:[{data:Object.values(g),backgroundColor:Object.keys(g).map(t=>['#f0526b','#5b6cff','#17b897','#f5a623','#a66bff','#2fa8e0','#e86fc0','#7fae3c','#8a93a8'][BILLS.indexOf(t)]),borderWidth:0,borderRadius:8}]},
+ options:{maintainAspectRatio:false,color:ink,plugins:{legend:{display:!bar,position:'right',labels:{color:ink,usePointStyle:true}},tooltip:{callbacks:{label:c=>' '+rs(c.raw)}}},scales:bar?{x:{ticks:{color:ink},grid:{display:false}},y:{beginAtZero:true,ticks:{color:ink}}}:{}}})}
+function render(){
+ $('month').textContent=new Date(Math.floor(view/12),view%12).toLocaleString('en-IN',{month:'long',year:'numeric'})+' plan';
+ $('next').disabled=view>cur;$('next').style.opacity=view>cur?.3:1;
+ const o=occ(),tot=(a)=>a.reduce((s,x)=>s+amt(x.i,x.n),0);
+ const b=o.filter(x=>!inc(x.i)),m=o.filter(x=>inc(x.i)),B=tot(b),M=tot(m),sal=tot(m.filter(x=>x.i.type==='Salary')),left=M-B;
+ const max=Math.max(M,B,1),cards=tot(b.filter(x=>x.i.type==='Credit card')),loans=tot(b.filter(x=>x.i.type==='Loan EMI'));
+ const seg=(v,c)=>`<i style="width:${v/max*100}%;background:${c}"></i>`;
+ $('sum').innerHTML=`<small>${left<0?'You are short by':'To live on in '+new Date(Math.floor(view/12),view%12).toLocaleString('en-IN',{month:'long'})}</small><div class="big ${left<0?'late':''}">${rs(Math.abs(left))}</div>
+ <div class="bar">${seg(cards,'var(--bad)')}${seg(loans,'var(--acc)')}${seg(B-cards-loans,'var(--mute)')}${seg(Math.max(left,0),'var(--good)')}</div>
+ <small>Red: cards ${rs(cards)}, blue: loans ${rs(loans)}, grey: other ${rs(B-cards-loans)}</small>
+ <div class="row"><span><small>Still to pay</small><br><b>${rs(tot(b.filter(x=>!paid(x.i,x.n))))}</b></span><span><small>Expected salary</small><br><b>${rs(sal)}</b></span><span><small>Other money in</small><br><b>${rs(M-sal)}</b></span></div>
+ <small>Left from salary alone: <b class="${sal<B?'late':''}">${rs(sal-B)}</b></small>`;
+ $('tabs').innerHTML=[['bills','Bills','receipt'],['in','Money in','wallet'],['loans','Loans','landmark'],['save','Savings','piggy-bank']].map(([k,l,c])=>`<button data-tab="${k}" class="${tab===k?'on':''}"><i data-lucide="${c}"></i>${l}</button>`).join('');
+ const list=tab==='in'?m:tab==='loans'?b.filter(x=>x.i.type==='Loan EMI'):b;
+ const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+ $('list').innerHTML=list.map(({i,n})=>{const p=paid(i,n),d=due(i,n),days=Math.round((d-today)/864e5),inx=inc(i);
+  let when=d.toLocaleDateString('en-IN',{day:'numeric',month:'short'}),cls='';
+  if(p)when+=inx?', received':', paid';else if(days<0){when+=`, ${-days} days late`;cls='late'}else if(days<=5){when+=days?`, in ${days} days`:', today';cls='late'}
+  if(tab==='loans'&&i.emi){const k=i.emi-(n-num(i.start));when+=`. ${k} EMIs left, about ${rs(k*amt(i,n))}`}
+  return `<div class="it ${p?'done':''}"><button class="chk" data-pay="${i.id}" data-n="${n}" aria-label="${inx?'Mark received':'Mark paid'}">${p?'✓':''}</button><i data-lucide="${ICON[i.type]||'receipt'}" class="shrink-0"></i><button class="t" data-edit="${i.id}" data-n="${n}">${esc(i.name)}<br><small class="${cls}">${esc(i.type)}, ${when}</small></button><b>${rs(amt(i,n))}</b></div>`}).join('')
+  ||`<p class="m">Nothing here for this month. Tap + Add to enter ${tab==='in'?'your salary or money someone owes you':tab==='loans'?'a loan EMI':'a bill'}.</p>`;
+ const sv=tab==='save';$('sum').hidden=sv;$('month').parentNode.hidden=sv;
+ if(sv){const s=items.filter(i=>i.type===SAVE).sort((a,c)=>c.start.localeCompare(a.start)||c.day-a.day);
+  $('list').innerHTML=`<div class="sum"><small>Total surplus saved</small><div class="big">${rs(s.reduce((t,i)=>t+amt(i,num(i.start)),0))}</div></div>`+(s.map(i=>`<div class="it"><i data-lucide="piggy-bank"></i><button class="t" data-edit="${i.id}" data-n="${num(i.start)}">${esc(i.name)}<br><small>${due(i,num(i.start)).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</small></button><b>${rs(amt(i,num(i.start)))}</b></div>`).join('')||'<p class="m">After a month ends, tap + Add to record what you saved. It does not change your plan.</p>')}
+ draw(sv?[]:b);if(window.lucide)lucide.createIcons()}
+async function save(i){const k=items.findIndex(x=>x.id===i.id);k<0?items.push(i):items[k]=i;render();
+ try{col?await col.doc(i.id).set(i):localStorage.setItem('plan',JSON.stringify(items))}catch(e){$('note').textContent='Could not save. Check your connection and try again.'}}
+async function remove(id){items=items.filter(x=>x.id!==id);render();
+ try{col?await col.doc(id).delete():localStorage.setItem('plan',JSON.stringify(items))}catch(e){$('note').textContent='Could not delete. Try again.'}}
+const emiShow=()=>$('emiL').hidden=E.type.value!=='Loan EMI';
+function open(i,n){edit=i?{i,n}:null;arm=false;f.reset();
+ const sv=i?i.type===SAVE:tab==='save';
+ const list=sv?[SAVE]:(i?inc(i):tab==='in')?INC:tab==='loans'?['Loan EMI',...BILLS.filter(t=>t!=='Loan EMI')]:BILLS;
+ E.rep.parentNode.hidden=sv;
+ E.type.innerHTML=(sv?list:[...list,...(list===INC?BILLS:INC)]).map(t=>`<option>${t}</option>`).join('');
+ $('del').hidden=!i;$('del').textContent='Delete';
+ const d=i?due(i,n):sv?now:list===INC?new Date(Math.floor(view/12),view%12,0):new Date(Math.floor(view/12),view%12,view===cur?now.getDate():1);
+ if(!i&&sv)E.name.value='Left over money';
+ E.date.value=ym(d)+'-'+String(d.getDate()).padStart(2,'0');
+ if(i){E.type.value=i.type;E.name.value=i.name;E.amount.value=amt(i,n);E.rep.value=i.rep?1:0;if(i.emi)E.emi.value=i.emi-(n-num(i.start))}
+ emiShow();$('dlg').showModal()}
+E.type.onchange=emiShow;
+f.onsubmit=e=>{e.preventDefault();const o=edit&&edit.i,m=E.date.value.slice(0,7),n=num(m);
+ const i=o?{...o,amounts:{...o.amounts},paid:{...o.paid}}:{id:'i'+Date.now().toString(36),start:m,amounts:{},paid:{}};
+ if(o){const shift=n-edit.n;i.start=str(num(o.start)+shift);if(+E.amount.value!==amt(o,edit.n)){for(let k=num(o.start);k<edit.n;k++)i.amounts[str(k)]??=o.amount;i.amount=+E.amount.value;i.amounts[m]=+E.amount.value}}
+ else i.amount=+E.amount.value;
+ i.type=E.type.value;i.name=E.name.value.trim();const day=+E.date.value.slice(8);i.day=o&&day===due(o,edit.n).getDate()?o.day:day;i.rep=i.type!==SAVE&&E.rep.value==='1';
+ i.emi=i.type==='Loan EMI'&&E.emi.value?+E.emi.value+(n-num(i.start)):0;
+ $('dlg').close();save(i)};
+$('del').onclick=()=>{if(!arm){arm=true;$('del').textContent='Tap again to delete all months';return}$('dlg').close();remove(edit.i.id)};
+$('kind').onclick=()=>{kind=kind==='bar'?'doughnut':'bar';$('kind').textContent=kind==='bar'?'Show donut':'Show bars';render()};
+$('cancel').onclick=()=>$('dlg').close();
+$('add').onclick=()=>open();
+$('prev').onclick=()=>{view--;render()};$('next').onclick=()=>{view++;render()};
+$('theme').onclick=()=>{const r=document.documentElement,d=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;r.dataset.theme=d?'light':'dark';if(!$('add').hidden)render();try{localStorage.setItem('theme',r.dataset.theme)}catch(e){}};
+try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],[data-pay],[data-edit]');if(!t)return;
+ if(t.dataset.tab){tab=t.dataset.tab;render();const l=$('list');l.classList.remove('fade');void l.offsetWidth;return l.classList.add('fade')}
+ const i=items.find(x=>x.id===(t.dataset.pay||t.dataset.edit)),n=+t.dataset.n;
+ if(t.dataset.edit)return open(i,n);
+ const c={...i,paid:{...i.paid},amounts:{...i.amounts}},k=str(n);c.paid[k]=!c.paid[k];c.amounts[k]=amt(i,n);save(c)});
+const ready=()=>{$('add').hidden=false;render()};
+const local=()=>{try{items=JSON.parse(localStorage.getItem('plan'))||[]}catch(e){}$('note').textContent+=' Data is saved on this device only.';ready()};
+(async()=>{let db,id;
+ try{db=await window.claude?.use('db');const u=await window.claude?.use('user');id=await u?.id()}catch(e){}
+ if(!db||!id)return local();
+ col=db.collection('data/users/'+id);
+ col.onSnapshot(s=>{items=s.docs.map(d=>({...d.data()}));ready()},()=>{$('list').textContent='Could not load your bills. Close the app and open it again.'})})();
+</script>
+</body>
+</html>
