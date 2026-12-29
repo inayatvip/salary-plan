@@ -42,6 +42,12 @@ b{font-variant-numeric:tabular-nums}
 .add{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--acc);color:var(--on);font-weight:800;border-radius:30px;padding:14px 34px}
 dialog{border:0;border-radius:22px;background:var(--card);color:var(--ink);width:min(440px,94vw);padding:18px}
 dialog{max-height:88vh;overflow:auto}
+.hcal{margin-top:8px;width:100%;background:#ffffff2e;color:#fff;border-radius:16px;min-height:42px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
+.hcal svg{width:18px;height:18px}
+.al{border-radius:20px;padding:12px 14px;margin:6px 0 10px;display:flex;gap:10px;align-items:flex-start;border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
+.al>svg{color:var(--bad);flex:none;margin-top:2px}
+.alr{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;min-height:32px;font-size:14px}
+.alr.s{color:var(--mute)}
 .app{display:flex;gap:12px;align-items:center;border-radius:26px;padding:12px 14px;margin-bottom:8px}
 .logo{width:54px;height:54px;border-radius:15px;box-shadow:0 6px 16px #3446c455}
 .app p{margin:2px 0 0;font-size:12.5px;line-height:1.3;color:var(--mute)}
@@ -116,6 +122,7 @@ button:active{scale:.96}
 <div class="relative h-56"><canvas id="chart" aria-label="Bills by type" role="img"></canvas></div>
 </section>
 <div class="tabs" id="tabs"></div>
+<div id="alert"></div>
 <button id="smsBtn" class="glass" style="width:100%;border-radius:18px;font-weight:600;margin-bottom:10px;display:flex;align-items:center;justify-content:center;gap:8px" hidden><i data-lucide="message-square-text"></i>Paste bank SMS</button>
 <div id="list">Loading your bills…</div>
 <section id="datasec" hidden>
@@ -148,6 +155,7 @@ button:active{scale:.96}
  <div class="hs" id="hlab"></div><div class="hn" id="hname"></div><div class="hbig" id="hamt"></div>
  <div class="tiles" id="htiles"></div>
  <button type="button" id="hpay" class="hpay" hidden></button>
+ <button type="button" id="hcal" class="hcal" hidden><i data-lucide="bell-plus"></i> Add due-date reminders to Calendar</button>
 </div>
 <form id="f">
 <div class="grp">
@@ -159,6 +167,10 @@ button:active{scale:.96}
 <label id="emiL">EMIs left, counting this one<input name="emi" type="number" inputmode="numeric" min="1"></label>
 <label id="l4L" hidden>Card last 4 digits (so SMS spends find this card)<input name="l4" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="1234"></label>
 </div>
+<div id="cycL" class="grp" hidden><strong>Billing cycle</strong>
+<label style="margin-top:10px">Statement date (day of month)<input name="stmt" type="number" inputmode="numeric" min="1" max="31" placeholder="e.g. 15"></label>
+<label>Payment due, days after statement<input name="grace" type="number" inputmode="numeric" min="0" max="60" placeholder="20"></label>
+<small id="cyc" class="m" style="display:block;margin-bottom:10px"></small></div>
 <div id="tx" hidden></div>
 <div class="bar2"><button type="button" id="del" class="late">Delete</button><span><button type="button" id="cancel">Cancel</button> <button class="go">Save</button></span></div>
 </form></section>
@@ -175,9 +187,18 @@ const act=cur+(now.getDate()>=25?1:0),off=i=>inc(i)&&i.day>=25?1:0,SAVE='Saved s
 let view=act,tab='bills',items=[],edit=null,col=null,arm=false;
 const inc=i=>INC.includes(i.type);
 const has=(i,n)=>{const k=n-num(i.start);return k>=0&&(i.rep?!i.emi||k<i.emi:k===0)};
-const base=(i,n)=>+((i.amounts||{})[str(n)]??i.amount)||0,billedTx=(i,n)=>(i.tx||[]).filter(t=>t.m===str(n)),amt=(i,n)=>base(i,n)+billedTx(i,n).reduce((s,t)=>s+t.amt,0);
+const base=(i,n)=>+((i.amounts||{})[str(n)]??i.amount)||0,billedTx=(i,n)=>(i.tx||[]).filter(t=>{const p=place(i,t);return p.billed&&p.n===n}),amt=(i,n)=>base(i,n)+billedTx(i,n).reduce((s,t)=>s+t.amt,0);
 const paid=(i,n)=>!!(i.paid||{})[str(n)];
-const due=(i,n)=>new Date(Math.floor(n/12),n%12,Math.min(i.day,new Date(Math.floor(n/12),n%12+1,0).getDate()));
+const due0=(i,n)=>new Date(Math.floor(n/12),n%12,Math.min(i.day,new Date(Math.floor(n/12),n%12+1,0).getDate()));
+const dim=(y,m)=>new Date(y,m+1,0).getDate(),dm=d=>d.getFullYear()*12+d.getMonth(),midnight=()=>new Date(now.getFullYear(),now.getMonth(),now.getDate()),isCyc=i=>i.type==='Credit card'&&i.cycle&&i.cycle.stmt>=1;
+const stmtDate=(c,s)=>new Date(Math.floor(s/12),s%12,Math.min(c.stmt,dim(Math.floor(s/12),s%12)));
+const dueOfS=(c,s)=>{const d=stmtDate(c,s);d.setDate(d.getDate()+c.grace);return d};
+const stmtFor=(c,n)=>{for(let s=n-2;s<=n;s++)if(dm(dueOfS(c,s))===n)return s;return n-1};
+const due=(i,n)=>isCyc(i)?dueOfS(i.cycle,stmtFor(i.cycle,n)):due0(i,n);
+const place=(i,t)=>{if(!isCyc(i))return t.m?{billed:true,n:num(t.m)}:{billed:false};
+ const[y,mo,da]=String(t.date).split('-').map(Number),td=new Date(y,mo-1,da),c=i.cycle;let s=y*12+mo-1;if(stmtDate(c,s)<td)s++;
+ return {billed:stmtDate(c,s)<=midnight(),n:dm(dueOfS(c,s)),s}};
+const unbTx=i=>(i.tx||[]).filter(t=>!place(i,t).billed);
 function occ(){const o=[];for(const i of items){
  if(i.type===SAVE)continue;
  const v=view-off(i);
@@ -192,7 +213,17 @@ function draw(b){$('chartBox').hidden=!b.length||!window.Chart;if($('chartBox').
  if(key===shown)return;shown=key;if(chart)chart.destroy();
  chart=new Chart($('chart'),{type:kind,data:{labels:Object.keys(g),datasets:[{data:Object.values(g),backgroundColor:Object.keys(g).map(t=>['#f0526b','#5b6cff','#17b897','#f5a623','#a66bff','#2fa8e0','#e86fc0','#7fae3c','#8a93a8'][BILLS.indexOf(t)]),borderWidth:0,borderRadius:8}]},
  options:{maintainAspectRatio:false,color:ink,plugins:{legend:{display:!bar,position:'right',labels:{color:ink,usePointStyle:true}},tooltip:{callbacks:{label:c=>' '+rs(c.raw)}}},scales:bar?{x:{ticks:{color:ink},grid:{display:false}},y:{beginAtZero:true,ticks:{color:ink}}}:{}}})}
-function render(){
+function alerts(){const box=$('alert');if(tab==='data'){box.innerHTML='';return}
+ const td=midnight(),due5=[],sts=[];
+ for(const i of items){if(inc(i)||i.type===SAVE)continue;
+  for(let n=Math.max(num(i.start),cur-6);n<=cur+1;n++){if(!has(i,n)||paid(i,n))continue;const d=due(i,n),days=Math.round((d-td)/864e5);if(days<=5)due5.push({i,n,days,a:amt(i,n)})}
+  if(isCyc(i)){let k=dm(td);if(stmtDate(i.cycle,k)<td)k++;const days=Math.round((stmtDate(i.cycle,k)-td)/864e5),u=unbTx(i).reduce((a,t)=>a+t.amt,0);if(days<=3&&u>0)sts.push({i,days,u,n:dm(dueOfS(i.cycle,k))})}}
+ due5.sort((a,b)=>a.days-b.days);
+ const w=d=>d<0?`${-d} days late`:d===0?'due today':d===1?'due tomorrow':`due in ${d} days`;
+ const rows=due5.slice(0,4).map(x=>`<button class="alr" data-edit="${x.i.id}" data-n="${x.n}"><span>${esc(x.i.name)}, ${w(x.days)}</span><b>${rs(x.a)}</b></button>`).join('')+(due5.length>4?`<small>and ${due5.length-4} more</small>`:'')
+  +sts.map(x=>`<button class="alr s" data-edit="${x.i.id}" data-n="${x.n}"><span>${esc(x.i.name)} statement ${x.days===0?'today':x.days===1?'tomorrow':`in ${x.days} days`}</span><b>${rs(x.u)}</b></button>`).join('');
+ box.innerHTML=rows?`<div class="glass al"><i data-lucide="bell-ring"></i><div style="flex:1;min-width:0"><b>${due5.length?'Payments due soon':'Statements coming'}</b>${rows}</div></div>`:''}
+function render(){alerts();
  $('month').textContent=new Date(Math.floor(view/12),view%12).toLocaleString('en-IN',{month:'long',year:'numeric'})+' plan';
  $('next').disabled=view>cur;$('next').style.opacity=view>cur?.3:1;
  const o=occ(),tot=(a)=>a.reduce((s,x)=>s+amt(x.i,x.n),0);
@@ -211,7 +242,7 @@ function render(){
   let when=d.toLocaleDateString('en-IN',{day:'numeric',month:'short'}),cls='';
   if(p)when+=inx?', received':', paid';else if(days<0){when+=`, ${-days} days late`;cls='late'}else if(days<=5){when+=days?`, in ${days} days`:', today';cls='late'}
   if(tab==='loans'&&i.emi){const k=i.emi-(n-num(i.start));when+=`. ${k} EMIs left, about ${rs(k*amt(i,n))}`}
-  const unb=(i.tx||[]).filter(t=>!t.m).reduce((a,t)=>a+t.amt,0);if(unb)when+=`, ${rs(unb)} unbilled`;
+  const unb=unbTx(i).reduce((a,t)=>a+t.amt,0);if(unb)when+=`, ${rs(unb)} unbilled`;
   return `<div class="it ${p?'done':''}"><button class="chk" data-pay="${i.id}" data-n="${n}" aria-label="${inx?'Mark received':'Mark paid'}">${p?'✓':''}</button><i data-lucide="${ICON[i.type]||'receipt'}" class="shrink-0"></i><button class="t" data-edit="${i.id}" data-n="${n}">${esc(i.name)}<br><small class="${cls}">${esc(i.type)}${i.last4?' ••'+i.last4:''}, ${when}</small></button><b>${rs(amt(i,n))}</b></div>`}).join('')
   ||`<p class="m">Nothing here for this month. Tap + Add to enter ${tab==='in'?'your salary or money someone owes you':tab==='loans'?'a loan EMI':'a bill'}.</p>`;
  const sv=tab==='save',dv=tab==='data';$('smsBtn').hidden=tab!=='bills';$('sum').hidden=sv||dv;$('month').parentNode.hidden=sv||dv;$('list').hidden=dv;$('datasec').hidden=!dv;$('add').hidden=dv;if(dv)binView();
@@ -225,23 +256,28 @@ async function save(i){const k=items.findIndex(x=>x.id===i.id);k<0?items.push(i)
 async function remove(id){const g=items.find(x=>x.id===id);if(g){bin=[...bin.filter(x=>x.id!==id),{...g,deletedAt:Date.now()}];saveBin()}items=items.filter(x=>x.id!==id);render();
  try{col?await col.doc(id).delete():localStorage.setItem('plan',JSON.stringify(items))}catch(e){$('note').textContent='Could not delete. Try again.'}}
 let txBilled=false;
+const fmtD=d=>d.toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+const cycLive=()=>E.type.value==='Credit card'&&+E.stmt.value>=1&&+E.stmt.value<=31?{stmt:Math.floor(+E.stmt.value),grace:E.grace.value===''?20:Math.min(60,Math.max(0,Math.floor(+E.grace.value)))}:null;
+function cycPrev(cy){const p=$('cyc');if(!cy){p.textContent='Optional. Add the statement date from your card app and spends turn into a bill automatically.';return}
+ const td=midnight();let k=dm(td);if(stmtDate(cy,k)<td)k++;
+ p.textContent=`Last statement ${fmtD(stmtDate(cy,k-1))}. Next statement ${fmtD(stmtDate(cy,k))}, payment due ${fmtD(dueOfS(cy,k))}. Spends up to the statement date go into that bill.`}
 function txView(){const box=$('tx'),i=edit&&items.find(x=>x.id===edit.i.id);
  box.hidden=!i||i.type!=='Credit card';if(box.hidden)return;
- const k=str(edit.n),list=(i.tx||[]).filter(t=>t.m===k||!t.m);
+ const cy=isCyc(i),list=(i.tx||[]).map(t=>({t,p:place(i,t)})).filter(x=>!x.p.billed||x.p.n===edit.n).sort((a,b)=>String(b.t.date).localeCompare(String(a.t.date)));
  box.innerHTML=`<div class="grp"><div class="row"><strong>Spends on this card</strong><small>${list.length} shown</small></div>
- <small>Billed spends are added to this month's bill. Unbilled spends wait for the next statement.</small>
- ${list.map(t=>`<div class="txr"><span class="txi"><i data-lucide="shopping-bag"></i></span><span class="txt">${esc(t.note||'Spend')}<small>${new Date(t.date).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</small></span><span class="txm"><b>${rs(t.amt)}</b><button type="button" data-txb="${t.id}" class="pill ${t.m?'g':''}">${t.m?'Billed':'Unbilled'}</button></span><button type="button" data-txd="${t.id}" aria-label="Remove spend">✕</button></div>`).join('')||'<p class="m">No spends yet.</p>'}</div>
+ <small>${cy?'Spends are sorted into statements from your billing cycle. On the statement date, unbilled spends become part of the bill.':"Billed spends are added to this month's bill. Unbilled spends wait for the next statement. Add a billing cycle above to make this automatic."}</small>
+ ${list.map(({t,p})=>`<div class="txr"><span class="txi"><i data-lucide="shopping-bag"></i></span><span class="txt">${esc(t.note||'Spend')}<small>${fmtD(new Date(t.date))}${cy?`, ${p.billed?'in':'bills on'} ${fmtD(stmtDate(i.cycle,p.s))} statement`:''}</small></span><span class="txm"><b>${rs(t.amt)}</b>${cy?`<span class="pill ${p.billed?'g':''}">${p.billed?'Billed':'Unbilled'}</span>`:`<button type="button" data-txb="${t.id}" class="pill ${t.m?'g':''}">${t.m?'Billed':'Unbilled'}</button>`}</span><button type="button" data-txd="${t.id}" aria-label="Remove spend">✕</button></div>`).join('')||'<p class="m">No spends yet.</p>'}</div>
  <div class="grp"><strong>Add a spend</strong>
  <input id="txa" class="big-in" type="number" inputmode="decimal" min="0" step="any" placeholder="₹ 0">
  <input id="txn" placeholder="Where was it spent?" style="margin-top:8px">
- <div class="seg"><button type="button" data-seg="0" class="${txBilled?'':'on'}">Unbilled</button><button type="button" data-seg="1" class="${txBilled?'on':''}">Billed</button></div>
- <button type="button" id="txadd" class="go" style="margin-bottom:10px;width:100%;min-height:46px">Add spend</button></div>`}
+ ${cy?`<label style="margin-top:10px">Date of spend<input id="txd" type="date" value="${today()}"></label>`:`<div class="seg"><button type="button" data-seg="0" class="${txBilled?'':'on'}">Unbilled</button><button type="button" data-seg="1" class="${txBilled?'on':''}">Billed</button></div>`}
+ <button type="button" id="txadd" class="go" style="margin:6px 0 10px;width:100%;min-height:46px">Add spend</button></div>`}
 $('tx').onclick=async e=>{const b=e.target.closest('button'),i=b&&items.find(x=>x.id===edit.i.id);if(!i)return;const c={...i,tx:[...(i.tx||[])]};
  if(b.dataset.seg!==undefined){txBilled=b.dataset.seg==='1';$('tx').querySelectorAll('[data-seg]').forEach(x=>x.classList.toggle('on',x===b));return}
  if(b.dataset.txb)c.tx=c.tx.map(t=>t.id===b.dataset.txb?{...t,m:t.m?null:str(edit.n)}:t);
  else if(b.dataset.txd)c.tx=c.tx.filter(t=>t.id!==b.dataset.txd);
- else if(b.id==='txadd'){const a=+$('txa').value;if(!(a>0))return $('txa').focus();
-  c.tx.push({id:'t'+Date.now().toString(36),amt:a,note:$('txn').value.trim(),date:ym(now)+'-'+String(now.getDate()).padStart(2,'0'),m:txBilled?str(edit.n):null})}
+ else if(b.id==='txadd'){const a=+$('txa').value,cy=isCyc(i);if(!(a>0))return $('txa').focus();
+  c.tx.push({id:'t'+Date.now().toString(36),amt:a,note:$('txn').value.trim(),date:cy&&$('txd').value?$('txd').value:today(),m:!cy&&txBilled?str(edit.n):null})}
  else return;
  await save(c);edit.i=items.find(x=>x.id===c.id)||c;txView();heroUpdate()};
 $('tx').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('txadd')&&$('txadd').click()}};
@@ -249,21 +285,28 @@ const dlg=$('dlg');dlg.showModal=()=>{dlg.hidden=false;dlg.scrollTop=0;document.
 $('back').onclick=()=>dlg.close();
 const GR={'Credit card':'#f0526b,#a3237f','Loan EMI':'#5b6cff,#262b86'};
 function heroUpdate(){const i=edit&&items.find(x=>x.id===edit.i.id),t=E.type.value,n=edit?edit.n:view,isIn=INC.includes(t),b=+E.amount.value||0;
- const B=i?billedTx(i,n).reduce((a,x)=>a+x.amt,0):0,U=i?(i.tx||[]).filter(x=>!x.m).reduce((a,x)=>a+x.amt,0):0,done=!!i&&paid(i,n);
+ const B=i?billedTx(i,n).reduce((a,x)=>a+x.amt,0):0,U=i?unbTx(i).reduce((a,x)=>a+x.amt,0):0,done=!!i&&paid(i,n);
  $('hero').style.setProperty('--hg',`linear-gradient(145deg,${GR[t]||(t===SAVE?'#f5a623,#c2561a':isIn?'#17b897,#0b6e5b':'#2fa8e0,#2b4fa8')})`);
  $('hico').innerHTML=`<i data-lucide="${ICON[t]||'receipt'}"></i>`;
  $('hlab').textContent=t;$('hname').textContent=E.name.value||(i?'Untitled':'New entry');$('hamt').textContent=rs(b+B);
  $('hchip').textContent=!i?'New':done?(isIn?'Received':'Paid'):'Pending';
- const T=(l,v)=>`<div class="tile">${l}<b>${v}</b></div>`,e=+E.emi.value||0,m=E.date.value?new Date(E.date.value):null;
- $('htiles').innerHTML=t==='Credit card'?T('Statement',rs(b))+T('Billed spends',rs(B))+T('Unbilled',rs(U))
+ const cy=cycLive(),T=(l,v)=>`<div class="tile">${l}<b>${v}</b></div>`,e=+E.emi.value||0,m=E.date.value?new Date(E.date.value):null;
+ $('htiles').innerHTML=t==='Credit card'?(cy?T('Statement',fmtD(stmtDate(cy,stmtFor(cy,n))))+T('Due',fmtD(dueOfS(cy,stmtFor(cy,n))))+T('Unbilled',rs(U)):T('Statement',rs(b))+T('Billed spends',rs(B))+T('Unbilled',rs(U)))
   :t==='Loan EMI'?T('EMIs left',e||'Not set')+T('Still to pay',e?rs(e*b):'-')+T('Last EMI',e?new Date(Math.floor((n+e-1)/12),(n+e-1)%12).toLocaleString('en-IN',{month:'short',year:'numeric'}):'-')
   :t===SAVE?'':T(isIn?'Expected':'Due',m?m.toLocaleDateString('en-IN',{day:'numeric',month:'short'}):'-')+T('Repeats',E.rep.value==='1'?'Monthly':'Once')+T('Status',!i?'New':done?'Done':'Pending');
- const hp=$('hpay');hp.hidden=!i||t===SAVE;hp.textContent=done?'Undo':isIn?'Mark received':'Mark paid';
+ const hp=$('hpay');$('hcal').hidden=!i||isIn||t===SAVE;cycPrev(cy);hp.hidden=!i||t===SAVE;hp.textContent=done?'Undo':isIn?'Mark received':'Mark paid';
  if(window.lucide)lucide.createIcons()}
 f.addEventListener('input',heroUpdate);
+$('hcal').onclick=()=>{const i=items.find(x=>x.id===edit.i.id);if(!i)return;
+ const p2=v=>String(v).padStart(2,'0'),dd=d=>''+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate()),ic=v=>String(v).replace(/[\\,;]/g,'\\$&'),st=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z',ev=[];
+ for(let n=cur-1;n<=cur+6;n++){if(!has(i,n)||paid(i,n))continue;const d=due(i,n),e=new Date(d);e.setDate(e.getDate()+1);if(e<=midnight())continue;
+  ev.push(['BEGIN:VEVENT',`UID:${i.id}-${str(n)}@salary-plan`,`DTSTAMP:${st}`,`DTSTART;VALUE=DATE:${dd(d)}`,`DTEND;VALUE=DATE:${dd(e)}`,`SUMMARY:${ic('Pay '+i.name+' '+rs(amt(i,n)))}`,...['-P2DT15H','-PT15H','PT9H'].flatMap(t=>['BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Bill due',`TRIGGER:${t}`,'END:VALARM']),'END:VEVENT'].join('\r\n'))}
+ if(!ev.length){$('hcal').textContent='No upcoming dues to add';return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Salary Plan//EN',...ev,'END:VCALENDAR'].join('\r\n')],{type:'text/calendar'}));
+ a.download=ID(i.name)+'-reminders.ics';document.body.appendChild(a);a.click();a.remove()};
 $('hpay').onclick=async()=>{const i=items.find(x=>x.id===edit.i.id);if(!i)return;const c={...i,paid:{...i.paid},amounts:{...i.amounts}},k=str(edit.n);
  c.paid[k]=!c.paid[k];c.amounts[k]=base(i,edit.n);await save(c);edit.i=items.find(x=>x.id===c.id)||c;heroUpdate()};
-const emiShow=()=>{$('emiL').hidden=E.type.value!=='Loan EMI';$('l4L').hidden=E.type.value!=='Credit card'};
+const emiShow=()=>{$('emiL').hidden=E.type.value!=='Loan EMI';$('l4L').hidden=E.type.value!=='Credit card';$('cycL').hidden=E.type.value!=='Credit card'};
 function open(i,n){edit=i?{i,n}:null;arm=false;f.reset();
  const sv=i?i.type===SAVE:tab==='save';
  const list=sv?[SAVE]:(i?inc(i):tab==='in')?INC:tab==='loans'?['Loan EMI',...BILLS.filter(t=>t!=='Loan EMI')]:BILLS;
@@ -273,7 +316,7 @@ function open(i,n){edit=i?{i,n}:null;arm=false;f.reset();
  const d=i?due(i,n):sv?now:list===INC?new Date(Math.floor(view/12),view%12,0):new Date(Math.floor(view/12),view%12,view===cur?now.getDate():1);
  if(!i&&sv)E.name.value='Left over money';
  E.date.value=ym(d)+'-'+String(d.getDate()).padStart(2,'0');
- if(i){E.type.value=i.type;E.name.value=i.name;E.l4.value=i.last4||'';E.amount.value=base(i,n);E.rep.value=i.rep?1:0;if(i.emi)E.emi.value=i.emi-(n-num(i.start))}
+ if(i){E.type.value=i.type;E.name.value=i.name;E.l4.value=i.last4||'';E.stmt.value=i.cycle?i.cycle.stmt:'';E.grace.value=i.cycle?i.cycle.grace:'';E.amount.value=base(i,n);E.rep.value=i.rep?1:0;if(i.emi)E.emi.value=i.emi-(n-num(i.start))}
  emiShow();repDef();txView();heroUpdate();$('dlg').showModal()}
 const repDef=()=>{if(!edit)E.rep.value=['Salary','Loan EMI'].includes(E.type.value)?'1':'0'};
 E.type.onchange=()=>{emiShow();repDef();heroUpdate()};
@@ -281,7 +324,7 @@ f.onsubmit=e=>{e.preventDefault();const o=edit&&(items.find(x=>x.id===edit.i.id)
  const i=o?{...o,amounts:{...o.amounts},paid:{...o.paid}}:{id:'i'+Date.now().toString(36),start:m,amounts:{},paid:{}};
  if(o){const shift=n-edit.n;i.start=str(num(o.start)+shift);if(+E.amount.value!==base(o,edit.n)){for(let k=num(o.start);k<edit.n;k++)i.amounts[str(k)]??=o.amount;i.amount=+E.amount.value;i.amounts[m]=+E.amount.value}}
  else i.amount=+E.amount.value;
- i.type=E.type.value;i.last4=i.type==='Credit card'?E.l4.value.trim():'';i.name=E.name.value.trim();const day=+E.date.value.slice(8);i.day=o&&day===due(o,edit.n).getDate()?o.day:day;i.rep=i.type!==SAVE&&E.rep.value==='1';
+ i.type=E.type.value;i.last4=i.type==='Credit card'?E.l4.value.trim():'';i.cycle=cycLive();i.name=E.name.value.trim();const day=+E.date.value.slice(8);i.day=o&&day===due(o,edit.n).getDate()?o.day:day;i.rep=i.type!==SAVE&&E.rep.value==='1';
  i.emi=i.type==='Loan EMI'&&E.emi.value?+E.emi.value+(n-num(i.start)):0;
  $('dlg').close();save(i)};
 $('del').onclick=()=>{if(!arm){arm=true;$('del').textContent='Tap again to delete all months';return}$('dlg').close();remove(edit.i.id)};
@@ -324,10 +367,13 @@ function parseSMS(t){
  const card=cs.find(c=>l4&&(c.last4===l4[1]||c.name.includes(l4[1])))||cs.find(c=>found.some(b=>new RegExp('\\b'+b.slice(0,5),'i').test(c.name)));
  return {l4:l4?l4[1]:'',amt:a?parseFloat(a[1].replace(/,/g,'')):0,merchant:mm?mm[1].trim().slice(0,40):'',card,warn:/refund|reversal|reversed|credited|received/i.test(t)}}
 let smsL4='';
-function smsRead(){const t=$('smst').value,p=parseSMS(t),cs=cards();smsL4=p.l4;
+function smsRead0(){const t=$('smst').value,p=parseSMS(t),cs=cards();smsL4=p.l4;
  $('smsc').innerHTML=cs.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')||'<option value="">No credit cards yet</option>';
  if(p.card)$('smsc').value=p.card.id;$('smsa').value=p.amt||'';$('smsn').value=p.merchant;
  $('smsm').textContent=!t.trim()?'':!p.amt?'Could not find an amount. Type it below.':p.warn?'This looks like a refund or payment. Check before adding.':`Found ₹${p.amt}${p.merchant?' at '+p.merchant:''}${p.card?'':p.l4?`. No card ends in ${p.l4}. Pick the card and I will remember it.`:'. Pick the card.'}`}
+function smsCyc(){const c=items.find(x=>x.id===$('smsc').value);$('smss').parentNode.hidden=!!(c&&isCyc(c))}
+function smsRead(){smsRead0();smsCyc()}
+$('smsc').onchange=smsCyc;
 $('smsBtn').onclick=()=>{$('smst').value='';smsRead();$('smss').value='0';$('smsd').showModal()};
 $('smst').oninput=smsRead;$('smsx').onclick=()=>$('smsd').close();
 $('smsok').onclick=async()=>{const c=items.find(x=>x.id===$('smsc').value),a=+$('smsa').value;
@@ -337,7 +383,7 @@ $('smsok').onclick=async()=>{const c=items.find(x=>x.id===$('smsc').value),a=+$(
  $('smsd').close();$('note').textContent=`Added ₹${a} to ${c.name}.`};
 const NUM=v=>isFinite(+v)?+v:0,ID=v=>String(v).replace(/[^\w-]/g,'_');
 function clean(x){if(!x||typeof x!=='object'||!x.id||typeof x.name!=='string'||![...BILLS,...INC,SAVE].includes(x.type)||!isFinite(+x.amount)||!/^\d{4}-\d\d$/.test(x.start))return null;
- return {id:ID(x.id),type:x.type,name:x.name.slice(0,80),amount:NUM(x.amount),day:Math.min(31,Math.max(1,NUM(x.day)||1)),start:x.start,rep:!!x.rep,emi:NUM(x.emi),last4:/^\d{4}$/.test(x.last4)?x.last4:'',
+ return {id:ID(x.id),type:x.type,name:x.name.slice(0,80),amount:NUM(x.amount),day:Math.min(31,Math.max(1,NUM(x.day)||1)),start:x.start,rep:!!x.rep,emi:NUM(x.emi),last4:/^\d{4}$/.test(x.last4)?x.last4:'',cycle:x.cycle&&+x.cycle.stmt>=1&&+x.cycle.stmt<=31?{stmt:Math.floor(+x.cycle.stmt),grace:Math.min(60,Math.max(0,Math.floor(NUM(x.cycle.grace))))}:null,
   amounts:Object.fromEntries(Object.entries(x.amounts||{}).map(([k,v])=>[k,NUM(v)])),paid:Object.fromEntries(Object.entries(x.paid||{}).map(([k,v])=>[k,!!v])),
   tx:(x.tx||[]).filter(t=>t&&isFinite(+t.amt)).map(t=>({id:ID(t.id),amt:NUM(t.amt),note:String(t.note||'').slice(0,80),date:/^\d{4}-\d\d-\d\d$/.test(t.date)?t.date:ym(now)+'-01',m:/^\d{4}-\d\d$/.test(t.m)?t.m:null}))}}
 function share(name,text,type){const f=new File([text],name,{type});
@@ -346,7 +392,7 @@ function share(name,text,type){const f=new File([text],name,{type});
 const today=()=>ym(now)+'-'+String(now.getDate()).padStart(2,'0');
 $('exJ').onclick=()=>share(`salary-plan-backup-${today()}.json`,JSON.stringify({app:'salary-plan',version:1,exported:new Date().toISOString(),items},null,1),'application/json');
 $('exC').onclick=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
- share(`salary-plan-${today()}.csv`,'Name,Type,Amount,Day of month,Starts,Repeats,EMIs left,Card last 4\n'+items.map(i=>[i.name,i.type,i.amount,i.day,i.start,i.rep?'Monthly':'Once',i.emi||'',i.last4||''].map(q).join(',')).join('\n'),'text/csv')};
+ share(`salary-plan-${today()}.csv`,'Name,Type,Amount,Day of month,Starts,Repeats,EMIs left,Card last 4,Statement day,Days to due\n'+items.map(i=>[i.name,i.type,i.amount,i.day,i.start,i.rep?'Monthly':'Once',i.emi||'',i.last4||'',i.cycle?i.cycle.stmt:'',i.cycle?i.cycle.grace:''].map(q).join(',')).join('\n'),'text/csv')};
 let emptyArm=0;
 function binView(){const b=[...bin].reverse();$('binsub').textContent=b.length?`${b.length} deleted ${b.length>1?'entries':'entry'}`:'Nothing deleted';
  $('bin').innerHTML=b.slice(0,8).map(x=>`<div class="binr"><span class="txt">${esc(x.name)}<small>${esc(x.type)}, ${rs(+x.amount||0)}, deleted ${new Date(x.deletedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</small></span><button data-rs="${x.id}" class="gbtn sm">Restore</button></div>`).join('')+(b.length>8?`<small>and ${b.length-8} more</small>`:'')+(b.length?`<div class="two" style="margin-top:10px"><button id="rsAll" class="gbtn">Restore all</button><button id="emptyBin" class="gbtn">Empty bin</button></div>`:'<small>Deleted entries wait here until you empty the bin.</small>')}
